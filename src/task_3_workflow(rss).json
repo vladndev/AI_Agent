@@ -1,0 +1,215 @@
+{
+  "name": "workflow(rss)",
+  "nodes": [
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.digest_input }}",
+        "options": {
+          "systemMessage": "Ты — редактор новостного дайджеста.\nТвоя задача: Проанализировать список новостей из RSS-лент и составить сводку.\n\nТребования к формату ответа (строго соблюдай структуру):\n\n1. В самом начале напиши ОБЩЕЕ САММАРИ (1 абзац) — о чем в целом сегодня писали в этих каналах (главные тренды, события).\n\n2. Далее сгруппируй новости по названиям каналов. Формат:\n\n📌 [Название канала] — [Количество постов штук]\n— [Краткое описание поста 1 в одну строку] (Ссылка: [URL])\n— [Краткое описание поста 2 в одну строку] (Ссылка: [URL])\n\n(И так для всех каналов).\n\nПравила:\n- Если новость дублируется, объедини её.\n- Описания должны быть краткими, но информативными (суммаризация).\n- Не используй Markdown для ссылок (типа [текст](ссылка)), пиши просто: (Ссылка: http://...).\n- Тон: деловой, информативный."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3,
+      "position": [
+        704,
+        -80
+      ],
+      "id": "052d62d3-875a-46f1-a5ce-5b19bad2ee59",
+      "name": "AI Agent",
+      "notesInFlow": false
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "openai/gpt-oss-120b",
+          "mode": "id"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        776,
+        144
+      ],
+      "id": "f24cf8b0-9c64-4117-b416-7b2a9d1c82e6",
+      "name": "OpenAI Chat Model",
+      "credentials": {
+        "openAiApi": {
+          "id": "JfzJCbF1An4U5pn0",
+          "name": "giga"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "-1003514203479",
+        "text": "={{ $json.output }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1056,
+        -80
+      ],
+      "id": "202949ac-55b7-4a20-8b3d-4eebd7e880b8",
+      "name": "Send a text message",
+      "webhookId": "1e982204-cf8d-4b63-a6a3-9bf3f92cd787",
+      "notesInFlow": false,
+      "credentials": {
+        "telegramApi": {
+          "id": "kLpz1pbWRoIJyIyE",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -192,
+        -80
+      ],
+      "id": "da73654c-5eeb-4e52-8728-73f932ce93af",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.url }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.2,
+      "position": [
+        256,
+        -80
+      ],
+      "id": "a032bf2c-cb0e-40b8-9c2a-7587740996a7",
+      "name": "RSS Read",
+      "retryOnFail": false,
+      "executeOnce": false,
+      "alwaysOutputData": false,
+      "notesInFlow": false
+    },
+    {
+      "parameters": {
+        "jsCode": "const hoursAgo = 24;\nconst cutOffDate = new Date(new Date().getTime() - hoursAgo * 60 * 60 * 1000);\n\nlet allPosts = [];\n\nfor (const item of items) {\n  const pubDate = new Date(item.json.pubDate || item.json.isoDate || item.json.date);\n\n  if (pubDate > cutOffDate) {\n    let channelName = item.json.feed?.title || \"Telegram Channel\";\n\n    if ((channelName === \"Telegram Channel\" || !item.json.feed?.title) && item.json.link) {\n      const match = item.json.link.match(/t\\.me\\/s?\\/([^\\/]+)\\//);\n      if (match) {\n        channelName = match[1];\n      }\n    }\n\n    allPosts.push({\n      channel: channelName,\n      title: item.json.title,\n      link: item.json.link,\n      summary: item.json.contentSnippet || item.json.content || \"\"\n    });\n  }\n}\n\nif (allPosts.length === 0) {\n  return []; \n}\n\nreturn [{\n  json: {\n    digest_input: JSON.stringify(allPosts)\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        -80
+      ],
+      "id": "f5b1f54c-1a33-4a78-80ed-3af6c73b5165",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "jsCode": "return [\n  { json: { url: \"https://rsshub.rssforever.com/telegram/channel/python_piton_javascript\" } },\n  { json: { url: \"https://rsshub.rssforever.com/telegram/channel/goproglib\" } },\n  { json: { url: \"https://rsshub.rssforever.com/telegram/channel/backend_it\" } }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        32,
+        -80
+      ],
+      "id": "d4d6ef30-af98-4589-8785-b001b073821e",
+      "name": "Code in JavaScript1"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Send a text message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RSS Read": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript1": {
+      "main": [
+        [
+          {
+            "node": "RSS Read",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "bc24e592-83ce-465d-857f-bac1ea1870ae",
+  "meta": {
+    "instanceId": "4d16544a425438cfffc6d69dae3b9498b24b8d441b66478ed748bb50eac3e5db"
+  },
+  "id": "Kx4ZcAEwlbVNAGjG",
+  "tags": []
+}

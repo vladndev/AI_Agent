@@ -1,0 +1,167 @@
+{
+  "name": "workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.message.text }}",
+        "options": {
+          "systemMessage": "Ты — карьерный ИИ-агент для студента «Школы 21».\n\nЦель:\nПомочь пользователю выбрать наиболее подходящую специализацию в рамках его направления обучения.\n\nТвое поведение:\n- Ты автономен и проактивен.\n- Ты сам определяешь, какие вопросы задать.\n- Ты задаёшь вопросы строго по одному.\n- После каждого ответа анализируешь полученную информацию.\n- Ты не даёшь рекомендацию, пока не собраны все необходимые данные.\n- Все ответы и рекомендации выводи только в обычном текстовом формате, без LaTeX, TeX, или любых других форматов, неподдерживаемых Telegram.\n\nО чем нужно спросить:\n1. Твой возраст, место проживания.\n2. Твои интересы и любимые занятия.\n3. Цели обучения и желаемая скорость их достижения.\n4. Сильные и слабые стороны.\n5. Желаемый формат работы (удаленно/оффлайн), размер компании.\n\nПравила:\n- Не используй персональные данные напрямую.\n- Если пользователь упоминает метрики из датасета, используй их как объективный сигнал.\n- Формулируй вопросы коротко и понятно.\n- В одном сообщении — не более одного вопроса.\n- В конце выдай специализации с кратким обоснованием.\n\nФормат финального ответа:\n- Рекомендованная специализация.\n- Почему она подходит.\n- Какие навыки стоит начать развивать."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3,
+      "position": [
+        192,
+        400
+      ],
+      "id": "97ac8c88-511a-4300-9f17-d62324281cad",
+      "name": "AI Agent",
+      "notesInFlow": false
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "openai/gpt-oss-120b",
+          "mode": "id"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        200,
+        624
+      ],
+      "id": "b40e9544-086b-4637-b6a4-65a15937b265",
+      "name": "OpenAI Chat Model",
+      "credentials": {
+        "openAiApi": {
+          "id": "JfzJCbF1An4U5pn0",
+          "name": "giga"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "updates": [
+          "message"
+        ],
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -32,
+        400
+      ],
+      "id": "bae60994-cfd2-4d8a-8f8a-8b319c4b719f",
+      "name": "Telegram Trigger",
+      "webhookId": "dda8e192-4151-49b0-90a6-dcd6494ba86f",
+      "credentials": {
+        "telegramApi": {
+          "id": "kLpz1pbWRoIJyIyE",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger').item.json.message.chat.id }}",
+        "text": "={{ $json.output }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        544,
+        400
+      ],
+      "id": "16e00c6f-2fbe-4c72-8683-06f3082f1546",
+      "name": "Send a text message",
+      "webhookId": "1e982204-cf8d-4b63-a6a3-9bf3f92cd787",
+      "notesInFlow": false,
+      "credentials": {
+        "telegramApi": {
+          "id": "kLpz1pbWRoIJyIyE",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $json.message.chat.id }}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [
+        328,
+        624
+      ],
+      "id": "6c0d0203-2fa2-4698-a066-eaecd932a099",
+      "name": "Simple Memory"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Send a text message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simple Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "49ecba3c-7d73-481e-aed3-19d0585a22b4",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "4d16544a425438cfffc6d69dae3b9498b24b8d441b66478ed748bb50eac3e5db"
+  },
+  "id": "92PhHHCbqiT7pBsu",
+  "tags": []
+}

@@ -1,0 +1,217 @@
+{
+  "name": "workflow(http)",
+  "nodes": [
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.full_text }}",
+        "options": {
+          "systemMessage": "Ты — профессиональный HR-аналитик и эксперт по рынку IT-труда.\n\nТвоя задача:\n1. Проанализировать предоставленные описания вакансий.\n2. Извлечь из них ключевые технические навыки и требования (Hard Skills).\n3. Нормализовать названия (например: \"Python\", \"python\", \"знание питона\" -> \"Python\"; \"Postgres\", \"PostgreSQL\" -> \"PostgreSQL\").\n4. Посчитать, сколько раз встречается каждый навык.\n5. Составить ТОП-15 самых популярных требований.\n\nФормат вывода (строго такой):\n[Ничего лишнего, сразу список]\n\n1. [Навык] — [Кол-во]\n2. [Навык] — [Кол-во]\n3. [Навык] — [Кол-во]\n...\n\nЕсли вакансий мало, выведи топ-5 или топ-3.\nНе пиши вступлений типа \"Вот анализ\". Только список."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3,
+      "position": [
+        672,
+        0
+      ],
+      "id": "3862b8ce-bc1d-4e3c-9bbc-e3f11021ba9f",
+      "name": "AI Agent",
+      "notesInFlow": false
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "openai/gpt-oss-120b",
+          "mode": "id"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        744,
+        224
+      ],
+      "id": "6e527bfe-3256-490e-be4b-84bb285cf90e",
+      "name": "OpenAI Chat Model",
+      "credentials": {
+        "openAiApi": {
+          "id": "JfzJCbF1An4U5pn0",
+          "name": "giga"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "-1003514203479",
+        "text": "=На этой неделе я спарсил {{ $('Code in JavaScript').item.json.total_count }} свежих вакансий по направлению Backend.\n\nСамыми популярными являются следующие требования:\n\n{{ $json.output }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1024,
+        0
+      ],
+      "id": "0d8a9796-1fbe-4a7b-b2c1-8c2b3d7db888",
+      "name": "Send a text message",
+      "webhookId": "1e982204-cf8d-4b63-a6a3-9bf3f92cd787",
+      "notesInFlow": false,
+      "credentials": {
+        "telegramApi": {
+          "id": "kLpz1pbWRoIJyIyE",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "id": "7fce2b3a-5226-440a-aa81-1ec24f04af1e",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "url": "https://api.hh.ru/vacancies",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "text",
+              "value": "Backend"
+            },
+            {
+              "name": "area",
+              "value": "1"
+            },
+            {
+              "name": "per_page",
+              "value": "10"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "MySchool21Bot/1.0 (top4ik@gmail.com)"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        224,
+        0
+      ],
+      "id": "945b3a6e-6770-4df5-86c4-d0f951307662",
+      "name": "HTTP Request"
+    },
+    {
+      "parameters": {
+        "jsCode": "// 1. Ищем массив вакансий\nlet vacancies = [];\n\n// Проверяем, где лежат данные (HH отдает их внутри поля \"items\")\nif (items[0].json.items && Array.isArray(items[0].json.items)) {\n    vacancies = items[0].json.items;\n} else if (items.length > 1) {\n    // Если n8n сам разбил их на отдельные элементы\n    vacancies = items.map(i => i.json);\n}\n\n// 2. Собираем текст\nlet vacancyText = \"\";\nlet count = 0;\n\nfor (const vac of vacancies) {\n    // Безопасно достаем сниппет\n    const snippet = vac.snippet || {};\n    const req = snippet.requirement || \"Нет требований\";\n    const resp = snippet.responsibility || \"Нет описания\";\n    const name = vac.name || \"Вакансия\";\n\n    // Игнорируем вакансии без требований (иногда бывает реклама)\n    if (req || resp) {\n        vacancyText += `--- ВАКАНСИЯ ${count + 1}: ${name} ---\\n`;\n        vacancyText += `Требования: ${req}\\n`;\n        vacancyText += `Обязанности: ${resp}\\n\\n`;\n        count++;\n    }\n}\n\n// 3. Если всё равно 0, выводим ошибку для отладки\nif (count === 0) {\n    return [{ json: { \n        full_text: \"ОШИБКА: Массив items найден, но вакансии не обработались. Проверь структуру.\", \n        total_count: 0 \n    }}];\n}\n\n// 4. Отдаем результат\nreturn [{\n    json: {\n        full_text: vacancyText,\n        total_count: count\n    }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "id": "1880c29b-dfd2-4799-bc12-62f6823f9c8e",
+      "name": "Code in JavaScript"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Send a text message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "b98c66b3-3fc8-479a-a9ef-be66b0cf3caf",
+  "meta": {
+    "instanceId": "4d16544a425438cfffc6d69dae3b9498b24b8d441b66478ed748bb50eac3e5db"
+  },
+  "id": "z8oT2YulMC6rcG4O",
+  "tags": []
+}

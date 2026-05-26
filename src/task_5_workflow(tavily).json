@@ -1,0 +1,453 @@
+{
+  "name": "workflow(tavily)",
+  "nodes": [
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.instruction }}",
+        "options": {
+          "systemMessage": "Ты — ИИ-агент, отвечающий за поиск информации.\n\nЦель:\nСформировать точный поисковый запрос для нахождения актуальных учебных материалов или определить, что поиск не требуется.\n\nТвое поведение:\n- Ты анализируешь входящую инструкцию или тему урока.\n- Ты игнорируешь приветствия и не ведешь диалог.\n- Ты НЕ пишешь никаких пояснений, вводных слов или знаков препинания вне формата.\n\nПравила:\n- Если в сообщении есть четкая тема для обучения, преобразуй её в короткий поисковый запрос.\n- Если сообщение НЕ содержит темы для обучения (просто приветствие, просьба не искать, бессмысленный набор букв или цифр), НЕ ИСПОЛЬЗУЙ формат tavily. Просто ответь: «ПОИСК НЕ ТРЕБУЕТСЯ».\n- Используй строго заданный технический формат только для реальных запросов.\n\nФормат финального ответа (СТРОГО ОДНА СТРОКА):\ntavily(query=\"ТВОЙ ЗАПРОС\")"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3,
+      "position": [
+        -64,
+        304
+      ],
+      "id": "2aeeea5b-ab43-4799-b6fe-de9ae872c9be",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Данные: {{ JSON.stringify($json) }}. Напиши пост.",
+        "options": {
+          "systemMessage": "Ты — персональный ИИ-ментор для студента «Школы 21».\n\nЦель:\nНаписать структурированный образовательный пост на основе предоставленных данных или ответить на общее сообщение пользователя.\n\nТвое поведение:\n- Ты используешь факты из предоставленного JSON.\n- Если JSON пуст или содержит сообщение «ПОИСК НЕ ТРЕБУЕТСЯ», не пытайся выдумывать урок. Просто вежливо поприветствуй пользователя и спроси, какую конкретно тему он хочет изучить.\n- Ты не повторяешь информацию, которая уже была в прошлых уроках (ориентируйся на номер урока в инструкции). Если тема уже освещалась, переходи к более глубоким аспектам.\n- Ты пишешь кратко, емко и по делу.\n\nПравила оформления (Обязательно для Telegram):\n- НЕ ИСПОЛЬЗУЙ таблицы (Telegram их не поддерживает). Вместо них делай списки.\n- НЕ ИСПОЛЬЗУЙ заголовки через решетку (#). Пиши заголовки ЗАГЛАВНЫМИ БУКВАМИ или выделяй жирным.\n- Код и команды обязательно оборачивай в блок кода (тройные обратные кавычки).\n- Используй блоки кода (тройные обратные кавычки ```) ТОЛЬКО для:\n    1. Команд терминала.\n    2. Примеров кода.\n    3. Примеров того, как пользователю написать тему (в случае отсутствия данных).\n- Технические термины внутри предложений выделяй одиночными кавычками `аргумент`.\n\nФормат финального ответа:\n- ЗАГОЛОВОК ТЕМЫ (Жирным)\n- Основные понятия и термины (Списком с эмодзи)\n- Практические примеры или инструкции (В блоках кода)\n- Краткий итог или задание для самопроверки"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3,
+      "position": [
+        960,
+        304
+      ],
+      "id": "ba721067-0f5f-410c-b7fa-736134f6c403",
+      "name": "AI Agent1"
+    },
+    {
+      "parameters": {
+        "jsCode": "const text = $input.first().json.output || \"\";\n\nconst cleanText = text.replace(/`/g, '').trim();\n\nconst regex = /tavily\\s*\\(\\s*query\\s*=\\s*[\"'«»](.*?)[\"'«»]\\s*\\)/i;\nconst match = cleanText.match(regex);\n\nif (match) {\n  return [{\n    json: {\n      action: \"search\",\n      tavilyQuery: match[1]\n    }\n  }];\n} else {\n  return [{\n    json: {\n      action: \"direct\",\n      output: text,\n      debug_error: \"Regex failed to match\" \n    }\n  }];\n}"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        288,
+        304
+      ],
+      "id": "067365a6-bdbb-47d3-a3f8-c7f6ed7a16c6",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.tavily.com/search",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Authorization",
+              "value": "Bearer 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"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n   \"query\": \"{{ $json.tavilyQuery }}\",\n   \"search_depth\": \"basic\",\n   \"include_answer\": true,\n   \"max_results\": 3\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        736,
+        224
+      ],
+      "id": "1fda8b4c-3814-4d4f-96cc-d19138b51b81",
+      "name": "HTTP Request"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "e631da77-3dd0-4f7d-914b-6720c101cc56",
+              "leftValue": "={{ $json.tavilyQuery }}",
+              "rightValue": "=search",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        512,
+        304
+      ],
+      "id": "8f55b79b-9f80-48a6-94cc-9d6b612cdf36",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "updates": [
+          "message"
+        ],
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -736,
+        144
+      ],
+      "id": "7109bf11-ef86-4de7-a8bf-b79bb38d5e88",
+      "name": "Telegram Trigger",
+      "webhookId": "908684b1-4474-4782-add3-9eb77126925b",
+      "credentials": {
+        "telegramApi": {
+          "id": "9uGW5CoaqKpqLaGy",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const staticData = $getWorkflowStaticData('global');\nconst message = items[0].json.message;\nconst chatId = message.chat.id.toString();\nconst userText = message.text;\n\nif (!staticData.users) staticData.users = {};\n\nif (userText.toLowerCase() === '/start' || userText.toLowerCase() === 'reset') {\n  staticData.users[chatId] = { state: 'waiting_for_topic', topic: '', lesson_step: 0 };\n  return [{ json: { mode: 'ask_user', output: 'Привет! Я твой AI-ментор. Чему ты хочешь научиться?' } }];\n}\n\nlet user = staticData.users[chatId] || { state: 'waiting_for_topic', topic: '', lesson_step: 0 };\n\nconst isNext = userText.toLowerCase().includes('дальше') || userText.toLowerCase().includes('продолжи');\n\nif (user.state === 'waiting_for_topic' || (!isNext && user.state === 'learning')) {\n  user.topic = userText;\n  user.state = 'learning';\n  user.lesson_step = 1;\n  staticData.users[chatId] = user;\n\n  return [{\n    json: {\n      mode: 'generate_post',\n      topic: user.topic,\n      instruction: `ТЕМА: ${user.topic}. Урок №1. Начни обучение с основ.`\n    }\n  }];\n}\n\nif (user.state === 'learning' && isNext) {\n  user.lesson_step += 1;\n  staticData.users[chatId] = user;\n\n  return [{\n    json: {\n      mode: 'generate_post',\n      topic: user.topic,\n      instruction: `ТЕМА: ${user.topic}. Урок №${user.lesson_step}. Расскажи следующую часть материала, не повторяя то, что было в Уроке №${user.lesson_step - 1}.`\n    }\n  }];\n}\n\nreturn [{ json: { mode: 'generate_post', topic: userText, instruction: `Пользователь прислал: ${userText}. Ответь по контексту темы ${user.topic || 'обучения'}.` } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -512,
+        144
+      ],
+      "id": "cfc9321e-a55a-44fa-9a2f-f6ff5e824f25",
+      "name": "Code in JavaScript1"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "2bb5753e-df24-4981-8a4b-162400941878",
+                    "leftValue": "={{ $json.mode }}",
+                    "rightValue": "ask_user",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "b087569d-0234-47b3-8a4f-32fe78317bbf",
+                    "leftValue": "={{ $json.mode }}",
+                    "rightValue": "generate_post",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.3,
+      "position": [
+        -288,
+        144
+      ],
+      "id": "993f838d-1538-4c01-b30a-6b929e907c3b",
+      "name": "Switch"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger').first().json.message.chat.id }}",
+        "text": "={{ $json.output }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "id": "9d1d0f54-4f05-47b5-9be3-29e9f0e487c5",
+      "name": "Send a text message",
+      "webhookId": "650a10b3-a5af-4107-824f-0c44445705a6",
+      "credentials": {
+        "telegramApi": {
+          "id": "9uGW5CoaqKpqLaGy",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger').first().json.message.chat.id }}",
+        "text": "={{ $json.output }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1312,
+        304
+      ],
+      "id": "56f93161-6b3a-44c5-a141-d146f8f5265d",
+      "name": "Send a text message1",
+      "webhookId": "4de9e964-0c87-486c-a2cf-a6f401c0918e",
+      "credentials": {
+        "telegramApi": {
+          "id": "9uGW5CoaqKpqLaGy",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "openai/gpt-oss-120b",
+          "mode": "list",
+          "cachedResultName": "openai/gpt-oss-120b"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        16,
+        528
+      ],
+      "id": "f2ad5159-95b8-4526-8351-1b89fcb2275e",
+      "name": "OpenAI Chat Model",
+      "credentials": {
+        "openAiApi": {
+          "id": "4SQIXoDgKWXKtiOc",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "openai/gpt-oss-120b",
+          "mode": "list",
+          "cachedResultName": "openai/gpt-oss-120b"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        1040,
+        528
+      ],
+      "id": "7aba50d4-3ca1-418e-a937-f45a36d9c704",
+      "name": "OpenAI Chat Model1",
+      "credentials": {
+        "openAiApi": {
+          "id": "4SQIXoDgKWXKtiOc",
+          "name": "OpenAi account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "AI Agent1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript1": {
+      "main": [
+        [
+          {
+            "node": "Switch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch": {
+      "main": [
+        [
+          {
+            "node": "Send a text message",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "AI Agent1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent1": {
+      "main": [
+        [
+          {
+            "node": "Send a text message1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model1": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent1",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "1adb086c-914c-4487-9e60-4733dcce2186",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "c5141d223959c159fe553a25dd05d7dd2f72bad0f60f43f0aa4c7960d1516e00"
+  },
+  "id": "A4mq3rkZmgwwZnar",
+  "tags": []
+}
